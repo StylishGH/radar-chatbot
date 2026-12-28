@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_ai import Agent
 from pydantic_ai.usage import UsageLimits
 
-from .customer_tools import PrivateTask, ToolRequest, output_tools
+from .customer_tools import PrivateTask, ToolRequest, output_tools, reject_contact_details
 
 
 class Conversation(BaseModel):
@@ -264,7 +264,7 @@ def _interpret(question: str, task: PrivateTask | None = None) -> CatalogIntent 
 
 
 def interpret(question: str) -> CatalogIntent:
-    result = _interpret(question)
+    result = _interpret(reject_contact_details(question))
     assert isinstance(result, CatalogIntent)
     return result
 

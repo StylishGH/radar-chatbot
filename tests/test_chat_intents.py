@@ -206,3 +206,37 @@ def test_http_input_limit_rejects_overlong_question_before_model_call():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("question", [
+    "meu email é cliente@example.com",
+    "pastilha Gol, me liga 21 99999-1234",
+    "pastilha Gol, ligue (021) 99999-1234",
+    "veja https://example.com/peca",
+])
+def test_contact_details_never_reach_the_provider(question):
+    with patch.dict("os.environ", {"RADAR_CHAT_MODEL": "primary"}), \
+         patch("radar_worker.chat_service.Agent") as agent:
+        with pytest.raises(ValueError):
+            chat_service.interpret(question)
+
+    agent.assert_not_called()
+
+
+@pytest.mark.parametrize("question", [
+    "pastilha Bosch 0986494123",
+    "embreagem LuK 619315600",
+    "filtro Mahle OC123 Gol 2001",
+])
+def test_part_codes_are_not_mistaken_for_phone_numbers(question):
+    class SyntheticAgent:
+        def __init__(self, model, **kwargs):
+            pass
+
+        def run_sync(self, text, *, usage_limits):
+            return SimpleNamespace(output={"query": text})
+
+    with patch.dict("os.environ", {"RADAR_CHAT_MODEL": "primary"}), \
+         patch("radar_worker.chat_service.Agent", SyntheticAgent), \
+         patch("radar_worker.chat_service.record_usage"):
+        assert chat_service.interpret(question).query == question

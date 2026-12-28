@@ -30,13 +30,13 @@ As rotas `POST` exigem `Authorization: Bearer <token>`, com token de pelo menos 
 - **Números:** na busca, o modelo não pode omitir nem inventar dígitos, como ano ou código da peça.
 - **Argumentos das ferramentas:** veículo, marca, valor e afins precisam aparecer na mensagem original.
 - **Conversa:** a resposta é recusada se tiver dígitos, links, código ou certas palavras sobre preço, estoque e compatibilidade.
-- **Dados de contato:** `/tools` e `/conversation` recusam e-mail, link e telefone antes de chamar o modelo.
+- **Dados de contato:** as três rotas `POST` recusam e-mail, link e telefone antes de chamar o modelo.
 - **Limites:** mensagem de até 500 caracteres, tempo máximo por chamada, número limitado de tentativas e descarte de resposta cortada.
 
 ## Limitações
 
 - Os filtros são listas de palavras e expressões regulares. Outra redação pode contorná-los.
-- `/interpret` não filtra dados de contato na entrada, só na saída. A mensagem chega ao provedor do modelo como foi recebida.
+- Um código de peça com 10 ou 11 dígitos, sem começar em zero, pode ser confundido com telefone e recusado.
 - Os testes usam modelos simulados. Eles verificam as regras do código, não a qualidade das respostas.
 - O repositório não traz métricas de uso.
 - A execução dos pedidos, o catálogo, o banco de dados e os canais de mensagem ficam no projeto privado.

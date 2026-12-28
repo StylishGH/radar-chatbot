@@ -11,6 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_ai import RunContext, ToolOutput
 
 
+# DDD nunca tem zero; isso evita confundir códigos como 0986494123 com telefone.
+_CONTACT = re.compile(
+    r"@|https?://|www\.|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b"
+    r"|(?<!\d)(?:\+?55[-. ()]*)?0?[1-9]{2}[-. ()]*9?\d{4}[-. ]*\d{4}(?!\d)",
+    re.I,
+)
+
+
+def reject_contact_details(text: str) -> str:
+    if _CONTACT.search(text):
+        raise ValueError("Use the local command path")
+    return text
+
+
 class PrivateTask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
     customer_id: UUID = Field(repr=False)
@@ -20,10 +34,7 @@ class PrivateTask(BaseModel):
     @field_validator("question")
     @classmethod
     def filter_contact_details(cls, value: str) -> str:
-        if re.search(r"@|https?://|www\.|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b"
-                     r"|(?<!\d)(?:\+?55[-. ()]*)?\d{2}[-. ()]*9?\d{4}[-. ]*\d{4}(?!\d)", value, re.I):
-            raise ValueError("Use the local command path")
-        return value
+        return reject_contact_details(value)
 
 
 class ToolRequest(BaseModel):
