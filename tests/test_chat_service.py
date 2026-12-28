@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
-from radar_worker import chat_service
+from radar_worker import chat_service, dialogue
 
 
 class FakeAgent:
@@ -52,68 +52,72 @@ class ConversationTests(unittest.TestCase):
             with self.subTest(mode=mode, topic=topic, text=text), self.assertRaises(ValidationError):
                 chat_service.Conversation(mode=mode, topic=topic, text=text)
 
-    def test_converse_validates_openrouter_reply_before_returning_it(self):
-        reply = {"mode": "chat", "topic": "help", "text": "from pathlib import Path"}
+    def converse(self, choice, question="Oi", purpose="dialogue"):
         with patch.dict(os.environ, {"RADAR_DIALOG_MODEL": "openrouter:synthetic"}), \
              patch.object(chat_service, "Agent") as agent, \
              patch.object(chat_service, "record_usage") as record_usage:
-            agent.return_value.run_sync.return_value = SimpleNamespace(output=reply)
-            with self.assertRaisesRegex(RuntimeError, "conversation unavailable"):
-                chat_service.converse("Me ensina Python?", "new")
+            agent.return_value.run_sync.return_value = SimpleNamespace(output=choice)
+            try:
+                return chat_service.converse(question, "new", purpose), agent, record_usage
+            except RuntimeError as error:
+                return error, agent, record_usage
+
+    def test_unknown_intent_is_a_controlled_error(self):
+        result, _, record_usage = self.converse({"intent": "sell", "text": "Compre já"})
+        self.assertEqual(str(result), "conversation unavailable")
         self.assertTrue(record_usage.call_args.kwargs["failed"])
 
-    def test_converse_validates_ollama_reply_before_returning_it(self):
-        reply = {"mode": "catalog", "topic": "search", "text": ""}
+    def test_model_text_never_reaches_the_customer_outside_social_intents(self):
+        for intent in ("how_to_search", "about", "store", "repair", "out_of_scope", "unclear"):
+            with self.subTest(intent=intent):
+                result, _, _ = self.converse({"intent": intent, "text": "Pode rodar um pouco, sem problema"})
+                self.assertEqual(result.text, dialogue.REPLIES[intent])
+                self.assertEqual((result.mode, result.topic), ("chat", "help"))
+
+    def test_catalog_intent_drops_the_text(self):
+        result, _, _ = self.converse({"intent": "catalog", "text": "Temos em estoque"})
+        self.assertEqual(result.model_dump(), {"mode": "catalog", "topic": "search", "text": ""})
+
+    def test_social_text_is_kept_when_harmless_and_replaced_when_not(self):
+        kept, _, _ = self.converse({"intent": "smalltalk", "text": "Que dia puxado, hein?"})
+        self.assertEqual((kept.topic, kept.text), ("smalltalk", "Que dia puxado, hein?"))
+        replaced, _, _ = self.converse({"intent": "greeting", "text": "Oi! Essa peça serve no seu Gol."}, "opa, bom dia")
+        self.assertEqual((replaced.topic, replaced.text), ("welcome", "Bom dia! Como posso ajudar?"))
+
+    def test_ollama_reply_follows_the_same_path(self):
         with patch.dict(os.environ, {
             "RADAR_DIALOG_MODEL": "ollama:synthetic",
             "RADAR_OLLAMA_URL": "http://ollama.invalid",
         }), patch.object(chat_service.httpx, "post") as post, \
              patch.object(chat_service, "record_usage") as record_usage:
             post.return_value.json.return_value = {
-                "done": True,
-                "done_reason": "stop",
-                "message": {"content": json.dumps(reply)},
+                "done": True, "done_reason": "stop",
+                "message": {"content": json.dumps({"intent": "repair", "text": "Pode rodar"})},
             }
-            result = chat_service.converse("Oi, tem alguma pastilha para o meu carro?", "welcome")
-        self.assertEqual(result.model_dump(), reply)
+            result = chat_service.converse("Posso rodar assim?", "welcome")
+        self.assertEqual(result.text, dialogue.REPLIES["repair"])
         self.assertFalse(record_usage.call_args.kwargs["failed"])
 
-    def test_targeted_purposes_use_their_task_without_conversation_topic(self):
-        reply = {"mode": "chat", "topic": "help", "text": "Boa tarde! Qual é o ano do Gol?"}
-        with patch.dict(os.environ, {"RADAR_DIALOG_MODEL": "openrouter:synthetic"}), \
-             patch.object(chat_service, "Agent") as agent, \
-             patch.object(chat_service, "record_usage"):
-            agent.return_value.run_sync.return_value = SimpleNamespace(output=reply)
-            for purpose, task in (
-                ("year", "o ano do veículo"),
-                ("engine", "qual é o motor do veículo"),
-                ("boundary", "encontrar autopeças"),
-                ("overview", "pelo veículo ou pela peça"),
-            ):
-                with self.subTest(purpose=purpose):
-                    result = chat_service.converse("Boa tarde | Gol", "welcome", purpose)
-                    instructions = agent.call_args.kwargs["instructions"]
-                    self.assertEqual(agent.call_args.kwargs["retries"], 1)
-                    self.assertEqual(agent.return_value.run_sync.call_args.kwargs["usage_limits"].request_limit, 2)
-                    self.assertIn(task, instructions)
-                    self.assertNotIn("Tema da interação anterior", instructions)
-                    if purpose in ("year", "engine"):
-                        self.assertEqual(json.loads(agent.return_value.run_sync.call_args.args[0]),
-                                         {"modelo_do_veiculo": "Gol", "cumprimento": "Boa tarde"})
-                    self.assertEqual(result.model_dump(), reply)
+    def test_every_fixed_reply_respects_the_public_contract(self):
+        for text in (*dialogue.REPLIES.values(), dialogue.fixed_reply("Boa tarde | Gol", "year")):
+            with self.subTest(text=text):
+                chat_service.Conversation(mode="chat", topic="help", text=text)
 
-    def test_targeted_purpose_rejects_unrelated_or_digit_bearing_output(self):
-        with patch.dict(os.environ, {"RADAR_DIALOG_MODEL": "openrouter:synthetic"}), \
-             patch.object(chat_service, "Agent") as agent, \
-             patch.object(chat_service, "record_usage"):
-            for reply in (
-                {"mode": "catalog", "topic": "search", "text": ""},
-                {"mode": "chat", "topic": "smalltalk", "text": "Tudo certo por aqui!"},
-                {"mode": "chat", "topic": "help", "text": "Qual é o motor do Peugeot 208?"},
-            ):
-                with self.subTest(reply=reply), self.assertRaisesRegex(RuntimeError, "conversation unavailable"):
-                    agent.return_value.run_sync.return_value = SimpleNamespace(output=reply)
-                    chat_service.converse("Peugeot 208", "new", "engine")
+    def test_targeted_purposes_never_call_a_model(self):
+        for question, purpose, expected in (
+            ("Gol", "year", "Qual é o ano do seu Gol?"),
+            ("boa tarde | Gol", "engine", "Boa tarde! Qual é o motor do seu Gol?"),
+            ("qualquer texto", "boundary", dialogue.BOUNDARY),
+            ("qualquer texto", "overview", dialogue.ABOUT),
+        ):
+            with self.subTest(purpose=purpose):
+                result, agent, _ = self.converse(None, question, purpose)
+                self.assertEqual(result.text, expected)
+                agent.assert_not_called()
+
+    def test_digit_bearing_model_name_is_still_refused(self):
+        result, _, _ = self.converse(None, "Peugeot 208", "engine")
+        self.assertIsInstance(result, RuntimeError)
 
     def test_http_accepts_optional_purpose_and_rejects_others(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), chat_service.Handler)
@@ -124,10 +128,12 @@ class ConversationTests(unittest.TestCase):
                 "RADAR_CHAT_SERVICE_TOKEN": "t" * 40,
                 "RADAR_DIALOG_MODEL": "openrouter:synthetic",
             }
-            reply = {"mode": "chat", "topic": "help", "text": "Qual é o ano do Gol?"}
+            choice = {"intent": "greeting", "text": "Oi! Tudo bem?"}
+            social = {"mode": "chat", "topic": "welcome", "text": "Oi! Tudo bem?"}
+            year = {"mode": "chat", "topic": "help", "text": "Qual é o ano do seu Gol?"}
             with patch.dict(os.environ, env), patch.object(chat_service, "Agent") as agent, \
                  patch.object(chat_service, "record_usage"):
-                agent.return_value.run_sync.return_value = SimpleNamespace(output=reply)
+                agent.return_value.run_sync.return_value = SimpleNamespace(output=choice)
                 for field, expected_status in (
                     ({}, 200),
                     ({"purpose": "year"}, 200),
@@ -145,9 +151,7 @@ class ConversationTests(unittest.TestCase):
                         if expected_status == 200:
                             with urlopen(request, timeout=2) as response:
                                 self.assertEqual(response.status, expected_status)
-                                self.assertEqual(json.load(response), reply)
-                            instructions = agent.call_args.kwargs["instructions"]
-                            self.assertEqual("o ano do veículo" in instructions, field.get("purpose") == "year")
+                                self.assertEqual(json.load(response), year if field else social)
                         else:
                             with self.assertRaises(HTTPError) as caught:
                                 urlopen(request, timeout=2)
