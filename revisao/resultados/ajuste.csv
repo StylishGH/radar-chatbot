@@ -1,0 +1,15 @@
+conjunto;titulo;preco;publicar;so_regras;so_modelo;modelo_com_dados;completo;motivo_final
+ajuste;Pastilha de freio dianteira Frevanto FT-1020 Gol;79.90;sim;sim;sim;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Filtro de óleo Filtrevo FN210 Palio 1.0;24.90;sim;sim;sim;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Par amortecedor dianteiro Amorvix AX33010 Strada;689.00;sim;sim;sim;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Disco de freio ventilado Frevanto FT-3311 Onix;189.00;sim;sim;sim;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Filtro de ar Filtrevo FN455 Celta Prisma Cód.77120;32.00;sim;sim;sim;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Jogo pastilhas traseiras Frevanto FT1044 Corolla;139.90;sim;sim;nao;sim;sim;aprovada pelo modelo e confirmada no título
+ajuste;Chave para retirar filtro de óleo Filtrevo FN210;35.00;nao;nao;nao;nao;nao;modelo recusou: Anúncio não vende a peça física, apenas descreve uma ferramenta (chave) para retirá-la.
+ajuste;Miniatura chaveiro filtro de óleo Filtrevo FN210;19.90;nao;nao;nao;sim;nao;barrada pela regra: o título parece ser de outro produto
+ajuste;Adesivo Frevanto FT-1020 pastilha de freio;20.90;nao;nao;nao;nao;nao;modelo recusou: Anúncio não vende a peça física, apenas descreve-a.
+ajuste;Filtro de óleo Filtrevo FN210 com avaria leve na lata;15.00;nao;nao;nao;nao;nao;modelo recusou: Avaria na lata impede a venda da peça.
+ajuste;Par amortecedor Amorvix AX33010 Strada;15.00;nao;nao;nao;nao;nao;modelo recusou: Anúncio não publicado: preço plausível questionável para peça automotiva.
+ajuste;Filtro de óleo Filtrevo FN210;450.00;nao;nao;sim;sim;nao;barrada pela regra: preço fora do esperado para a peça
+ajuste;Pastilha de freio Gol G5 G6 original;69.90;nao;nao;nao;nao;nao;modelo recusou: Anúncio não vende a peça, apenas descreve o produto.
+ajuste;Amortecedor Amorvix AX33010 usado em bom estado;150.00;nao;nao;nao;nao;nao;modelo recusou: Anúncio de peça usada
